@@ -21,6 +21,7 @@ use App\Support\Analytics\SyncCadence;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery\MockInterface;
@@ -477,4 +478,114 @@ test('the channel page defers its own posting activity and applies its post type
         ->assertInertia(fn (Assert $page) => $page
             ->loadDeferredProps(fn (Assert $reload) => $reload
                 ->where('postingActivity.total', 1)));
+});
+
+test('google business insights displays performance metrics and keywords for the selected location', function () {
+    $location = SocialAccount::factory()->googleBusiness()->create([
+        'workspace_id' => $this->workspace->id,
+        'token_expires_at' => now()->addHour(),
+    ]);
+
+    $baseUrl = config('trypost.platforms.google_business.performance_api');
+    $name = $location->meta['location_name'];
+
+    Http::fake([
+        "{$baseUrl}/{$name}:fetchMultiDailyMetricsTimeSeries*" => Http::response([
+            'multiDailyMetricTimeSeries' => [
+                [
+                    'dailyMetricTimeSeries' => [
+                        [
+                            'dailyMetric' => 'WEBSITE_CLICKS',
+                            'timeSeries' => [
+                                'datedValues' => [
+                                    [
+                                        'date' => ['year' => 2026, 'month' => 9, 'day' => 15],
+                                        'value' => '12',
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]),
+        "{$baseUrl}/{$name}/searchkeywords/impressions/monthly*" => Http::response([
+            'searchKeywordsCounts' => [
+                [
+                    'searchKeyword' => 'software company',
+                    'insightsValue' => ['value' => '25'],
+                ],
+            ],
+        ]),
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('app.channels.insights', [
+            'account' => $location,
+            'range' => 'custom',
+            'start' => '2026-09-10',
+            'end' => '2026-09-20',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('app/channels/Insights')
+            ->where('channel.id', $location->id)
+            ->where('googleBusiness.range', 'custom')
+            ->where('googleBusiness.start', '2026-09-10')
+            ->where('googleBusiness.end', '2026-09-20')
+            ->has('googleBusiness.metrics', 7)
+            ->where('googleBusiness.metrics.0.value', null)
+            ->where('googleBusiness.metrics.4.key', 'website_clicks')
+            ->where('googleBusiness.metrics.4.value', 12)
+            ->where('googleBusiness.keywords.0.keyword', 'software company')
+            ->where('googleBusiness.keywords.0.value', 25)
+            ->missing('report')
+            ->missing('publications')
+            ->etc());
+
+    Http::assertSentCount(2);
+});
+
+test('google business insights preserves keywords when the daily metrics api fails', function () {
+    $location = SocialAccount::factory()->googleBusiness()->create([
+        'workspace_id' => $this->workspace->id,
+        'token_expires_at' => now()->addHour(),
+    ]);
+
+    $baseUrl = config('trypost.platforms.google_business.performance_api');
+
+    Http::fake([
+        $baseUrl.'/*:fetchMultiDailyMetricsTimeSeries*' => Http::response([], 503),
+        $baseUrl.'/*/searchkeywords/impressions/monthly*' => Http::response([
+            'searchKeywordsCounts' => [
+                [
+                    'searchKeyword' => 'software company',
+                    'insightsValue' => ['value' => '25'],
+                ],
+            ],
+        ]),
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('app.channels.insights', $location))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('app/channels/Insights')
+            ->where('googleBusiness.metrics', null)
+            ->where('googleBusiness.keywords.0.value', 25)
+            ->etc());
+});
+
+test('google business insights cannot be accessed from another workspace', function () {
+    $location = SocialAccount::factory()->googleBusiness()->create([
+        'token_expires_at' => now()->addHour(),
+    ]);
+
+    Http::fake();
+
+    $this->actingAs($this->user)
+        ->get(route('app.channels.insights', $location))
+        ->assertNotFound();
+
+    Http::assertNothingSent();
 });

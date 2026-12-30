@@ -23,17 +23,19 @@ const presetsGroup = useTemplateRef<HTMLElement>('presetsGroup');
 
 const props = withDefaults(
     defineProps<{
-        filters: AnalyticsFilters;
+        filters: Pick<AnalyticsFilters, 'range'>;
         bounds: { min: string | null; max: string | null };
         url: string;
-        range: DateRange;
+        range: Pick<DateRange, 'start' | 'end'>;
         keep?: Record<string, string | string[]>;
         presets?: Exclude<AnalyticsRangePreset, 'custom'>[];
         custom?: boolean;
+        customWithoutBounds?: boolean;
     }>(),
     {
         presets: () => ['7d', '30d', 'mtd'],
         custom: true,
+        customWithoutBounds: false,
     },
 );
 const buttonClass = (preset: AnalyticsRangePreset): string =>
@@ -50,6 +52,9 @@ const toBoundDate = (day: string | null): Date | undefined => transform(day, (va
 const minDate = computed((): Date | undefined => toBoundDate(props.bounds.min));
 const maxDate = computed((): Date | undefined => toBoundDate(props.bounds.max));
 const customOpen = ref(false);
+const customDisabled = computed(
+    () => !props.bounds.min && !props.customWithoutBounds,
+);
 
 watch(
     () => [props.range.start, props.range.end],
@@ -124,7 +129,7 @@ const changeRange = (range: { start: Date; end: Date }): void => {
                             v-if="custom"
                             data-testid="insights-range-mobile-custom"
                             :aria-checked="filters.range === 'custom'"
-                            :disabled="!bounds.min"
+                            :disabled="customDisabled"
                             @select="openCustom"
                         >
                             {{ $t('analytics.ranges.custom') }}
@@ -180,7 +185,7 @@ const changeRange = (range: { start: Date; end: Date }): void => {
                             class="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap transition-control disabled:cursor-not-allowed disabled:text-subtle-foreground disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                             :class="buttonClass('custom')"
                             :aria-pressed="filters.range === 'custom'"
-                            :disabled="!bounds.min"
+                            :disabled="customDisabled"
                         >
                             {{ $t('analytics.ranges.custom') }}
                         </button>

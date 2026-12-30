@@ -6,6 +6,7 @@ namespace App\Http\Controllers\App;
 
 use App\Actions\Analytics\BuildChannelMetricSeries;
 use App\Actions\Analytics\BuildFollowerGrowthRateSeries;
+use App\Actions\Analytics\BuildGoogleBusinessInsights;
 use App\Actions\Analytics\BuildInsightsExport;
 use App\Actions\Analytics\BuildPostingActivity;
 use App\Actions\Analytics\BuildWorkspaceAnalyticsReport;
@@ -26,6 +27,7 @@ use App\Actions\SocialAccount\ReorderSocialAccounts;
 use App\Enums\Analytics\ExportFormat;
 use App\Enums\Analytics\PublicationPeriod;
 use App\Enums\PostPlatform\ContentType;
+use App\Enums\SocialAccount\Platform;
 use App\Http\Controllers\App\Concerns\EnsuresChannelInCurrentWorkspace;
 use App\Http\Controllers\App\Concerns\RendersPublishPage;
 use App\Http\Controllers\Concerns\FlashesToast;
@@ -179,6 +181,7 @@ class ChannelController extends Controller
         BuildChannelMetricSeries $series,
         BuildFollowerGrowthRateSeries $growthRate,
         BuildPostingActivity $postingActivity,
+        BuildGoogleBusinessInsights $googleBusinessInsights,
     ): Response {
         $workspace = $request->user()->currentWorkspace;
         $this->authorize('view', $workspace);
@@ -187,10 +190,22 @@ class ChannelController extends Controller
         $props = [
             'channel' => fn (): array => BuildPublishPageProps::channelHeader($account, $request->user()->week_starts_on),
             'supported' => $supported,
+            'googleBusiness' => null,
             'xAnalyticsEstimate' => fn (): ?array => $this->xAnalyticsEstimate($account, $hasPendingXHistory),
             'xReadsUnfunded' => fn (): bool => $xReadsUnfunded->execute($account),
             'hasStoredXReads' => fn (): bool => ! $account->isAnalyticsEnabled() && $hasStoredXReads->execute($account),
         ];
+
+        if ($account->platform === Platform::GoogleBusiness) {
+            return Inertia::render('app/channels/Insights', [
+                ...$props,
+                'googleBusiness' => fn (): array => $googleBusinessInsights->handle(
+                    $account,
+                    $request->user(),
+                    $request->safe()->only(['range', 'start', 'end']),
+                ),
+            ]);
+        }
 
         if (! $supported) {
             return Inertia::render('app/channels/Insights', $props);
