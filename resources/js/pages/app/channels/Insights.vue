@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 import AnalyticsRangePresets from '@/components/analytics/AnalyticsRangePresets.vue';
 import ChannelMetricsCard from '@/components/app/analytics/channel/ChannelMetricsCard.vue';
 import ChannelPublicationTable from '@/components/app/analytics/channel/ChannelPublicationTable.vue';
+import GoogleBusinessInsights from '@/components/app/analytics/channel/GoogleBusinessInsights.vue';
 import PostTypeFilter from '@/components/app/analytics/channel/PostTypeFilter.vue';
 import InsightsExportMenu from '@/components/app/analytics/InsightsExportMenu.vue';
 import InsightsSyncStatus from '@/components/app/analytics/InsightsSyncStatus.vue';
@@ -26,7 +27,6 @@ import { getPlatformLabel } from '@/composables/usePlatformLogo';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { accountLabel } from '@/lib/app/analyticsAccounts';
 import { showsPostTypeFilter } from '@/lib/app/channelInsights';
-import { insights } from '@/routes/app/channels';
 import type {
     AnalyticsReport,
     ChannelInsightsFilters,
@@ -38,10 +38,13 @@ import type {
     SummaryMetric,
 } from '@/types/analytics';
 import { channelName } from '@/types/app/channel';
+import type { GoogleBusinessInsightsData } from '@/types/app/google-business-insights';
 import type { PublishChannel } from '@/types/app/publish';
 import type { XAnalyticsEstimate } from '@/types/app/x-analytics';
 import { GatedFeature } from '@/types/channel-permission';
 import { Platform } from '@/types/platform';
+
+import { insights } from '@/routes/app/channels';
 
 /** The analytics features whose missing scope this page warns about. */
 const INSIGHTS_FEATURES = [
@@ -53,6 +56,7 @@ const INSIGHTS_FEATURES = [
 const props = defineProps<{
     channel: PublishChannel;
     supported: boolean;
+    googleBusiness?: GoogleBusinessInsightsData | null;
     xAnalyticsEstimate: XAnalyticsEstimate | null;
     hasStoredXReads: boolean;
     xReadsUnfunded: boolean;
@@ -266,7 +270,20 @@ watch(selectedTypes, applyFilters, { deep: true });
                     </div>
                 </div>
                 <div
-                    v-if="report && filters"
+                    v-if="googleBusiness"
+                    class="flex min-h-12 items-center border-b border-border-strong pt-2 pb-3"
+                >
+                    <AnalyticsRangePresets
+                        :filters="googleBusiness"
+                        :bounds="{ min: null, max: googleBusiness.today }"
+                        :url="url"
+                        :range="googleBusiness"
+                        custom-without-bounds
+                    />
+                </div>
+
+                <div
+                    v-else-if="report && filters"
                     class="flex min-h-12 min-w-0 items-center justify-between gap-2 border-b border-border-strong pt-2 pb-3"
                     data-testid="insights-toolbar"
                 >
@@ -314,8 +331,13 @@ watch(selectedTypes, applyFilters, { deep: true });
                 :wallet="unfundedXWallet"
             />
 
+            <GoogleBusinessInsights
+                v-if="googleBusiness"
+                :insights="googleBusiness"
+            />
+
             <EmptyState
-                v-if="!supported"
+                v-else-if="!supported"
                 data-testid="insights-unsupported"
                 :icon="IconChartBarOff"
                 :title="$t('analytics.channel.unsupported_title')"

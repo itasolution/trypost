@@ -792,6 +792,8 @@ return [
             'account_management_api' => ConfigEnvironment::baseUrl('GOOGLE_BUSINESS_ACCOUNT_MANAGEMENT_API', 'https://mybusinessaccountmanagement.googleapis.com/v1'),
             // Business Information API — lists locations under an account.
             'business_information_api' => ConfigEnvironment::baseUrl('GOOGLE_BUSINESS_BUSINESS_INFORMATION_API', 'https://mybusinessbusinessinformation.googleapis.com/v1'),
+            // Performance API — location metrics and search keyword impressions.
+            'performance_api' => ConfigEnvironment::baseUrl('GOOGLE_BUSINESS_PERFORMANCE_API', 'https://businessprofileperformance.googleapis.com/v1'),
             // Legacy but still-active v4 API — the only home for Local Post create/update/delete.
             'local_posts_api' => ConfigEnvironment::baseUrl('GOOGLE_BUSINESS_LOCAL_POSTS_API', 'https://mybusiness.googleapis.com/v4'),
             // OAuth token endpoint, same host Google uses for every OAuth2 client.
